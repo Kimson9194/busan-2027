@@ -129,6 +129,14 @@ body,button,input,select,textarea,figcaption small{font-family:'Huninn','Nunito'
 .fd{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:2px dashed #f3e6c8}
 .fd .fn{font-size:16px}.fd .lk{margin:0;flex:none}
 .howto{margin:8px 0;font-size:14px;line-height:1.6}.howto summary{cursor:pointer;color:#e07a3a}.howto ol{padding-left:20px;margin:6px 0}
+
+.amt{display:flex;gap:8px;align-items:center}.amt input{flex:1;min-width:0}.amt .cur{flex:none}
+.cvo{font-size:20px;margin-top:8px;line-height:1.5;min-height:0}
+small.orig{display:block;font-size:12px;font-weight:400;opacity:.6}
+.hint{text-align:center;font-size:12.5px;opacity:.6;margin-top:6px}
+[data-v]{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.gone .tx{text-decoration:line-through;text-decoration-thickness:2px;opacity:.45}
+.gone .tm,.gone .sl{opacity:.45}
 </style></head><body>
 <svg width="0" height="0" style="position:absolute"><defs><filter id="wob" x="-5%" y="-5%" width="110%" height="110%">
 <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="2.2"/></filter></defs></svg>
@@ -148,7 +156,7 @@ body,button,input,select,textarea,figcaption small{font-family:'Huninn','Nunito'
  <div class="box warn"><h2 class="hand">⚠ K-ETA</h2><div style="font-size:15px;line-height:1.6">英國護照免 K-ETA 只延到 <b>2026 年 12 月 31 日</b>。出發前上 <a href="https://www.k-eta.go.kr" target="_blank" rel="noopener">k-eta.go.kr</a> 睇有冇再延長；冇嘅話最遲出發前 72 小時申請。</div></div>
 </section>
 
-<section id="plan"><div class="dates" id="dates"></div><div class="mode" id="mode"><button data-m="s">簡略</button><button data-m="d">詳細</button></div><div id="day"></div></section>
+<section id="plan"><div class="dates" id="dates"></div><div class="mode" id="mode"><button data-m="s">簡略</button><button data-m="d">詳細</button></div><div class="hint">撳一下行程就劃線（去咗），再撳取消</div><div id="day"></div></section>
 
 <section id="food" class="hidden">
  <div class="box"><img class="stk corner" src="stk/dance.png" alt=""><h2 class="hand">食店</h2><div class="note">撳 📍 直接開 Naver 地圖</div><div id="flist"></div></div>
@@ -162,13 +170,14 @@ body,button,input,select,textarea,figcaption small{font-family:'Huninn','Nunito'
 </section>
 
 <section id="shop" class="hidden">
- <div class="box"><div style="display:flex;justify-content:space-between;align-items:center"><h2 class="hand">換算</h2><div class="cur" data-cur></div></div>
-  <div class="conv"><input id="cv" type="number" inputmode="numeric" placeholder="₩ 金額"><div class="out" id="cvo"></div></div><div class="rate" data-rate></div></div>
+ <div class="box"><h2 class="hand">換算</h2>
+  <div class="amt"><input id="cv" type="number" inputmode="decimal" step="any"><div class="cur" data-in="cv"></div></div><div class="out cvo" id="cvo"></div><div class="rate" data-rate></div></div>
  <div class="box"><h2 class="hand">加一樣</h2>
   <div class="f" id="sf">
    <label>相</label><input type="file" accept="image/*" id="sphoto">
    <label>名</label><input id="sname" placeholder="例如：保濕面霜">
-   <div class="row2"><div><label>喺邊買</label><select id="swhere"></select></div><div><label>價錢（₩）</label><input id="sprice" type="number" inputmode="numeric"></div></div>
+   <label>喺邊買</label><select id="swhere"></select>
+   <label>價錢</label><div class="amt"><input id="sprice" type="number" inputmode="decimal" step="any"><div class="cur" data-in="s"></div></div>
    <label>備註</label><input id="snote" placeholder="顏色、尺寸、幫邊個買…">
    <button class="btn" id="sadd">＋ 加入清單</button>
   </div></div>
@@ -182,7 +191,8 @@ body,button,input,select,textarea,figcaption small{font-family:'Huninn','Nunito'
  <div class="box"><h2 class="hand">記一筆</h2>
   <div class="f">
    <div class="row2"><div><label>日子</label><select id="eday"></select></div><div><label>分類</label><select id="ecat"></select></div></div>
-   <div class="row2"><div><label>金額（₩）</label><input id="eamt" type="number" inputmode="numeric"></div><div><label>備註</label><input id="enote" placeholder="例如：午飯"></div></div>
+   <label>金額</label><div class="amt"><input id="eamt" type="number" inputmode="decimal" step="any"><div class="cur" data-in="e"></div></div>
+   <label>備註</label><input id="enote" placeholder="例如：午飯">
    <button class="btn" id="eadd">＋ 記低</button>
   </div></div>
  <div class="box"><h2 class="hand">明細</h2><div id="elist"></div><img class="stk side-r" src="stk/hold.gif" alt=""></div>
@@ -223,18 +233,20 @@ function links(k){const p=D.places[k];if(!p)return'';let h='<div class="lk"><a c
 let mode=ls.get('mode','s');
 function drawMode(){$$('#mode button').forEach(b=>b.classList.toggle('on',b.dataset.m===mode))}
 $$('#mode button').forEach(b=>b.onclick=()=>{mode=b.dataset.m;ls.set('mode',mode);drawMode();show(ls.get('day',0))});drawMode();
+function vkey(t){let h=7;for(const ch of t)h=(h*31+ch.codePointAt(0))|0;return 'v'+(h>>>0).toString(36)}
+function applyVisits(){$$('#day [data-v]').forEach(el=>{const r=recs[el.dataset.v];el.classList.toggle('gone',!!(r&&r.on))})}
 function show(i){const d=D.days[i];if(mode==='s')return showS(i);dates.querySelectorAll('.dt').forEach((b,j)=>b.classList.toggle('on',j===i));
  let h='<div class="box daycard"><img class="stk corner" src="stk/'+D.chars[i]+'" alt=""><div class="dayhead"><div class="k">Day '+(i+1)+' · '+d.d+'（'+d.w+'）· 住廣安里</div><div class="t hand">'+d.title+'</div></div></div><div class="box tlbox"><div class="tl">';
  const n=d.items.length, at=[1,Math.round(n*0.6)], ph=D.photos[i]||[];
- d.items.forEach(([t,tag,tx,nt,pl],k)=>{h+='<div class="it"><div class="tm">'+t+'</div><div class="tx"><span class="tag">'+tag+'</span>'+tx+(nt?'<div class="note">'+nt+'</div>':'')+links(pl)+'</div></div>';const j=at.indexOf(k);if(j>=0&&ph[j])h+=figure(ph[j],(j+i)%2?'R':'L')});
- $('#day').innerHTML=h+'</div></div>';ls.set('day',i)}
+ d.items.forEach(([t,tag,tx,nt,pl],k)=>{h+='<div class="it" data-v="'+vkey('d|'+i+'|'+t+'|'+tx)+'"><div class="tm">'+t+'</div><div class="tx"><span class="tag">'+tag+'</span>'+tx+(nt?'<div class="note">'+nt+'</div>':'')+links(pl)+'</div></div>';const j=at.indexOf(k);if(j>=0&&ph[j])h+=figure(ph[j],(j+i)%2?'R':'L')});
+ $('#day').innerHTML=h+'</div></div>';applyVisits();ls.set('day',i)}
 function chips(ks){return ks.length?'<div class="lk">'+ks.map(k=>{const p=D.places[k];return p?'<a class="map" target="_blank" rel="noopener" href="https://map.naver.com/p/search/'+encodeURIComponent(p[1])+'">📍 '+esc(p[0])+'</a>':''}).join('')+'</div>':''}
 function showS(i){const d=D.days[i];dates.querySelectorAll('.dt').forEach((b,j)=>b.classList.toggle('on',j===i));const ph=D.photos[i]||[];
  let h='<div class="box daycard"><img class="stk corner" src="stk/'+D.chars[i]+'" alt=""><div class="dayhead"><div class="k">Day '+(i+1)+' · '+d.d+'（'+d.w+'）· 住廣安里</div><div class="t hand">'+d.title+'</div></div></div><div class="box tlbox">';
- (D.sum[i]||[]).forEach(([l,t,ks],k)=>{h+='<div class="slot"><div class="sl">'+l+'</div><div class="tx">'+t+chips(ks)+'</div></div>';if(k===0&&ph[0])h+=figure(ph[0],i%2?'R':'L');if(k===1&&ph[1])h+=figure(ph[1],i%2?'L':'R')});
+ (D.sum[i]||[]).forEach(([l,t,ks],k)=>{h+='<div class="slot" data-v="'+vkey('s|'+i+'|'+l+'|'+t)+'"><div class="sl">'+l+'</div><div class="tx">'+t+chips(ks)+'</div></div>';if(k===0&&ph[0])h+=figure(ph[0],i%2?'R':'L');if(k===1&&ph[1])h+=figure(ph[1],i%2?'L':'R')});
  const tag='D'+(i+1),eat=[];D.food.forEach(([c,l])=>{if(c!=='手信')l.forEach(([k,a,dd])=>{if(dd===tag)eat.push(D.places[k][0])})});
  if(eat.length)h+='<div class="eat" data-go="food">🍽 今日食：'+eat.map(esc).join('、')+' <b>→ 食店頁</b></div>';
- $('#day').innerHTML=h+'</div>';const g=$('#day [data-go]');if(g)g.onclick=()=>tab('food');ls.set('day',i)}
+ $('#day').innerHTML=h+'</div>';const g=$('#day [data-go]');if(g)g.onclick=()=>tab('food');applyVisits();ls.set('day',i)}
 function figure(p,s){return '<figure class="pf '+s+'"><a class="frame" target="_blank" rel="noopener" href="'+p.href+'"><img src="'+p.src+'" alt="'+esc(p.cap)+'" loading="lazy" onerror="this.parentNode.parentNode.remove()"></a><figcaption>'+esc(p.cap)+'<small>📷 '+esc(p.by)+' · Wikimedia Commons</small></figcaption></figure>'}
 // ---------- simple checklists
 function chk(list,key,el){const st=ls.get(key,{});el.innerHTML=list.map((t,i)=>'<label class="chk"><input type="checkbox" data-i="'+i+'"'+(st[i]?' checked':'')+'><span class="bx"></span><span class="lb">'+t+'</span></label>').join('');
@@ -243,13 +255,22 @@ chk(D.todo,'todo2',$('#todo'));
 D.pack.forEach(([t,l],j)=>{const d=document.createElement('div');d.innerHTML='<h3 class="hand">'+t+'</h3><div></div>';$('#pack').appendChild(d);chk(l,'pack'+j,d.lastChild)});
 // ---------- currency
 let cur=ls.get('cur','KRW'),rates=ls.get('rates',null);
-const SYM={KRW:'₩',GBP:'£',HKD:'HK$'};
-function fmt(krw){krw=+krw||0;if(cur==='KRW'||!rates)return '₩'+Math.round(krw).toLocaleString();const v=krw*rates[cur];return SYM[cur]+v.toFixed(cur==='GBP'?2:1).replace(/\B(?=(\d{3})+(?!\d))/g,',')}
-function rateTxt(){if(cur==='KRW')return '';if(!rates)return '匯率未拎到（要上網）';const t=new Date(rates.t);return '1,000 ₩ ≈ £'+(rates.GBP*1000).toFixed(2)+' ≈ HK$'+(rates.HKD*1000).toFixed(2)+' · 更新：'+(t.getMonth()+1)+'/'+t.getDate()+' '+String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0')}
-function drawCur(){$$('[data-cur]').forEach(el=>{el.innerHTML=['KRW','GBP','HKD'].map(c=>'<button data-c="'+c+'" class="'+(c===cur?'on':'')+'">'+SYM[c]+'</button>').join('');el.querySelectorAll('button').forEach(b=>b.onclick=()=>{cur=b.dataset.c;ls.set('cur',cur);renderAll()})});$$('[data-rate]').forEach(e=>e.textContent=rateTxt())}
+const CUR=['KRW','GBP','HKD'],SYM={KRW:'₩',GBP:'£',HKD:'HK$'},DMIN={KRW:0,GBP:2,HKD:0},DMAX={KRW:0,GBP:2,HKD:1};
+const rt=c=>c==='KRW'?1:((rates&&rates[c])||null);
+function cvt(a,f,t){a=+a||0;if(f===t)return a;const x=rt(f),y=rt(t);return x&&y?a/x*y:null}
+function num(v,c){return v==null?'—':SYM[c]+(+v).toLocaleString('en-GB',{minimumFractionDigits:DMIN[c],maximumFractionDigits:DMAX[c]})}
+function shown(a,c){if(c===cur)return num(a,c);const v=cvt(a,c,cur);return v==null?num(a,c):num(v,cur)+'<small class="orig">'+num(a,c)+'</small>'}
+function sumIn(list){let s=0,m=0;list.forEach(([a,c])=>{const v=cvt(a,c,cur);if(v==null)m++;else s+=v});return num(s,cur)+(m?'（另有 '+m+' 筆未有匯率）':'')}
+const amtOf=r=>r.ocur?[r.oamt,r.ocur]:[r.amt||0,'KRW'];
+function rateTxt(){if(!rates)return '匯率未拎到，上網開一次就得';const t=new Date(rates.t);return '£1 ≈ ₩'+Math.round(1/rates.GBP).toLocaleString()+' · HK$1 ≈ ₩'+Math.round(1/rates.HKD).toLocaleString()+' · 更新：'+(t.getMonth()+1)+'/'+t.getDate()+' '+String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0')}
+function drawCur(){$$('[data-cur]').forEach(el=>{el.innerHTML=CUR.map(c=>'<button data-c="'+c+'" class="'+(c===cur?'on':'')+'">'+SYM[c]+'</button>').join('');el.querySelectorAll('button').forEach(b=>b.onclick=()=>{cur=b.dataset.c;ls.set('cur',cur);renderAll()})});$$('[data-rate]').forEach(e=>e.textContent=rateTxt())}
+const inCur={cv:ls.get('in_cv','KRW'),e:ls.get('in_e','KRW'),s:ls.get('in_s','KRW')};
+function drawIn(){$$('[data-in]').forEach(el=>{const k=el.dataset.in;el.innerHTML=CUR.map(c=>'<button type="button" data-c="'+c+'" class="'+(c===inCur[k]?'on':'')+'">'+SYM[c]+'</button>').join('');
+  el.querySelectorAll('button').forEach(b=>b.onclick=()=>{inCur[k]=b.dataset.c;ls.set('in_'+k,inCur[k]);drawIn();conv()})});
+ $('#cv').placeholder='輸入 '+SYM[inCur.cv]+' 金額';$('#eamt').placeholder=SYM[inCur.e]+' 金額';$('#sprice').placeholder=SYM[inCur.s]+' 價錢（冇都得）'}
 async function getRates(){const urls=['https://api.frankfurter.app/latest?from=KRW&to=GBP,HKD','https://open.er-api.com/v6/latest/KRW'];
  for(const u of urls){try{const r=await fetch(u);const j=await r.json();const R=j.rates||{};if(R.GBP&&R.HKD){rates={GBP:R.GBP,HKD:R.HKD,t:Date.now()};ls.set('rates',rates);renderAll();return}}catch(e){}}}
-function conv(){const v=+$('#cv').value||0;$('#cvo').textContent=cur==='KRW'?(v?'撳 £ / HK$':''):fmt(v)}
+function conv(){const v=+$('#cv').value||0,c=inCur.cv;$('#cvo').innerHTML=v?CUR.filter(x=>x!==c).map(x=>'≈ '+num(cvt(v,c,x),x)).join('<br>'):''}
 $('#cv').oninput=conv;
 // ---------- records store (shop + expense), photos in IndexedDB
 let recs=ls.get('recs',{});
@@ -262,26 +283,26 @@ function shrink(file){return new Promise(res=>{const img=new Image();img.onload=
 // ---------- shopping
 $('#swhere').innerHTML=D.shops.map(s=>'<option>'+s+'</option>').join('');
 $('#sadd').onclick=async()=>{const name=$('#sname').value.trim();if(!name){$('#sname').focus();return}
- const r={id:uid(),kind:'shop',name,where:$('#swhere').value,price:+$('#sprice').value||0,note:$('#snote').value.trim(),done:false,deleted:false};
+ const r={id:uid(),kind:'shop',name,where:$('#swhere').value,price:+$('#sprice').value||0,pcur:inCur.s,note:$('#snote').value.trim(),done:false,deleted:false};
  const f=$('#sphoto').files[0];if(f){const d=await shrink(f);if(d){await phSet(r.id,d);r.photo='local'}}
  put(r);['#sname','#sprice','#snote','#sphoto'].forEach(s=>$(s).value='')};
 function renderShop(){const L=Object.values(recs).filter(r=>r.kind==='shop'&&!r.deleted).sort((a,b)=>(a.done-b.done)||(b.updated-a.updated));
- const left=L.filter(r=>!r.done),sum=left.reduce((a,r)=>a+(r.price||0),0);
- $('#ssum').textContent=L.length?('未買 '+left.length+' 樣 · 預計 '+fmt(sum)):'未有嘢，喺上面加';
- $('#slist').innerHTML=L.map(r=>'<div class="card'+(r.done?' done':'')+'" data-id="'+r.id+'"><div class="ph" data-ph="'+r.id+'">'+(r.photo||r.gh?'':'🛍')+'</div><div><div class="nm">'+esc(r.name)+'</div><div class="note">'+esc(r.where)+(r.note?' · '+esc(r.note):'')+'</div>'+(r.price?'<div class="pr">'+fmt(r.price)+'</div>':'')+'<div class="acts"><button class="btn sm '+(r.done?'alt':'')+'" data-a="done">'+(r.done?'未買':'✓ 買咗')+'</button><button class="btn sm alt" data-a="exp">記入旅費</button><button class="btn sm alt" data-a="del">刪</button></div></div></div>').join('');
+ const left=L.filter(r=>!r.done),sum=sumIn(left.filter(r=>r.price).map(r=>[r.price,r.pcur||'KRW']));
+ $('#ssum').textContent=L.length?('未買 '+left.length+' 樣 · 預計 '+sum):'未有嘢，喺上面加';
+ $('#slist').innerHTML=L.map(r=>'<div class="card'+(r.done?' done':'')+'" data-id="'+r.id+'"><div class="ph" data-ph="'+r.id+'">'+(r.photo||r.gh?'':'🛍')+'</div><div><div class="nm">'+esc(r.name)+'</div><div class="note">'+esc(r.where)+(r.note?' · '+esc(r.note):'')+'</div>'+(r.price?'<div class="pr">'+shown(r.price,r.pcur||'KRW')+'</div>':'')+'<div class="acts"><button class="btn sm '+(r.done?'alt':'')+'" data-a="done">'+(r.done?'未買':'✓ 買咗')+'</button><button class="btn sm alt" data-a="exp">記入旅費</button><button class="btn sm alt" data-a="del">刪</button></div></div></div>').join('');
  $$('#slist [data-ph]').forEach(async el=>{const r=recs[el.dataset.ph];if(r&&(r.photo||r.gh)){const d=await phGet(r.id);if(d){el.style.backgroundImage='url('+d+')';el.textContent=''}}});
  $$('#slist .card').forEach(c=>c.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{const r=recs[c.dataset.id];const a=b.dataset.a;
   if(a==='done'){r.done=!r.done;put(r)}else if(a==='del'){if(confirm('刪走「'+r.name+'」？')){r.deleted=true;put(r)}}
-  else if(a==='exp'){put({id:uid(),kind:'exp',day:todayIdx(),cat:'購物',amt:r.price||0,note:r.name,deleted:false});tab('money')}}))}
+  else if(a==='exp'){tab('money');if(r.price){const c=r.pcur||'KRW';put({id:uid(),kind:'exp',day:todayIdx(),cat:'購物',oamt:r.price,ocur:c,amt:cvt(r.price,c,'KRW'),note:r.name,deleted:false})}else{$('#ecat').value='購物';$('#enote').value=r.name;$('#eamt').focus()}}}))}
 // ---------- expenses
 const todayIdx=()=>{const i=Math.floor((Date.now()-new Date(2027,0,10))/864e5);return i>=0&&i<6?i:0};
 $('#eday').innerHTML=D.days.map((d,i)=>'<option value="'+i+'">D'+(i+1)+' '+d.d+'</option>').join('');$('#eday').value=todayIdx();
 $('#ecat').innerHTML=D.cats.map(c=>'<option>'+c+'</option>').join('');
-$('#eadd').onclick=()=>{const amt=+$('#eamt').value||0;if(!amt){$('#eamt').focus();return}put({id:uid(),kind:'exp',day:+$('#eday').value,cat:$('#ecat').value,amt,note:$('#enote').value.trim(),deleted:false});$('#eamt').value='';$('#enote').value=''};
-function renderMoney(){const L=Object.values(recs).filter(r=>r.kind==='exp'&&!r.deleted);const tot=L.reduce((a,r)=>a+r.amt,0);$('#etot').textContent=fmt(tot);
- $('#ecats').innerHTML=D.cats.map(c=>{const v=L.filter(r=>r.cat===c).reduce((a,r)=>a+r.amt,0);return v?'<div class="catrow"><span>'+c+'</span><b>'+fmt(v)+'</b></div>':''}).join('');
- let h='';D.days.forEach((d,i)=>{const X=L.filter(r=>r.day===i).sort((a,b)=>a.updated-b.updated);if(!X.length)return;const s=X.reduce((a,r)=>a+r.amt,0);
-  h+='<div style="margin-top:10px;font-weight:700">D'+(i+1)+' '+d.d+' · '+fmt(s)+'</div>'+X.map(r=>'<div class="exp" data-id="'+r.id+'"><span><span class="c">'+r.cat+'</span>'+esc(r.note||'')+'</span><span><b>'+fmt(r.amt)+'</b> <button class="btn sm alt" data-a="del">刪</button></span></div>').join('')});
+$('#eadd').onclick=()=>{const v=+$('#eamt').value||0;if(!v){$('#eamt').focus();return}const c=inCur.e;put({id:uid(),kind:'exp',day:+$('#eday').value,cat:$('#ecat').value,oamt:v,ocur:c,amt:cvt(v,c,'KRW'),note:$('#enote').value.trim(),deleted:false});$('#eamt').value='';$('#enote').value=''};
+function renderMoney(){const L=Object.values(recs).filter(r=>r.kind==='exp'&&!r.deleted);$('#etot').textContent=sumIn(L.map(amtOf));
+ $('#ecats').innerHTML=D.cats.map(c=>{const X=L.filter(r=>r.cat===c);return X.length?'<div class="catrow"><span>'+c+'</span><b>'+sumIn(X.map(amtOf))+'</b></div>':''}).join('');
+ let h='';D.days.forEach((d,i)=>{const X=L.filter(r=>r.day===i).sort((a,b)=>a.updated-b.updated);if(!X.length)return;const s=sumIn(X.map(amtOf));
+  h+='<div style="margin-top:10px;font-weight:700">D'+(i+1)+' '+d.d+' · '+s+'</div>'+X.map(r=>'<div class="exp" data-id="'+r.id+'"><span><span class="c">'+r.cat+'</span>'+esc(r.note||'')+'</span><span><b>'+shown(...amtOf(r))+'</b> <button class="btn sm alt" data-a="del">刪</button></span></div>').join('')});
  $('#elist').innerHTML=h||'<div class="note">未有記錄</div>';
  $$('#elist .exp [data-a="del"]').forEach(b=>b.onclick=()=>{const r=recs[b.closest('.exp').dataset.id];if(confirm('刪走呢筆？')){r.deleted=true;put(r)}})}
 $('#fcat').innerHTML=D.foodcats.map(c=>'<option>'+c+'</option>').join('');
@@ -292,7 +313,8 @@ function renderFood(){const mine=Object.values(recs).filter(r=>r.kind==='food'&&
    +m.map(r=>'<div class="fd" data-id="'+r.id+'"><div class="fn">'+esc(r.name)+'<div class="note">'+esc(r.area||'')+' · 自己加</div></div><div class="lk"><a class="map" target="_blank" rel="noopener" href="https://map.naver.com/p/search/'+encodeURIComponent(r.ko||r.name)+'">📍 地圖</a><a href="#" data-a="del">刪</a></div></div>').join('');
   return '<h3 class="fc">'+c+'</h3>'+rows}).join('');
  $$('#flist [data-a="del"]').forEach(b=>b.onclick=e=>{e.preventDefault();const r=recs[b.closest('.fd').dataset.id];if(confirm('刪走「'+r.name+'」？')){r.deleted=true;put(r)}})}
-function renderAll(){drawCur();conv();renderShop();renderMoney();renderFood()}
+function renderAll(){drawCur();drawIn();conv();renderShop();renderMoney();renderFood();applyVisits()}
+$('#day').addEventListener('click',e=>{if(e.target.closest('a,figure,.eat'))return;const el=e.target.closest('[data-v]');if(!el)return;const id=el.dataset.v,r=recs[id]||{id,kind:'visit',on:false};r.on=!r.on;put(r)});
 // ---------- sync (GitHub private repo)
 let S=ls.get('gh',{repo:'',tok:''});$('#srepo').value=S.repo;$('#stok').value=S.tok;
 function st(t,c){const e=$('#syncst');e.textContent=t;e.className='sync '+c}
