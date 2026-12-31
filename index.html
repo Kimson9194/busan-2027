@@ -929,9 +929,11 @@ const SYNC_URL='https://script.google.com/macros/s/AKfycbxFlZvJnZVJ-Z3plVohFH8V4
 const SYNC_KEY='olPU314gt8YdamL1ldXNAYCOT72KpqvZ';
 function st(t,c){const e=$('#syncst');e.textContent=t;e.className='sync '+c}
 async function api(body){
-  const r=await fetch(SYNC_URL,{method:'POST',
+  const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),25000);
+  let r;try{r=await fetch(SYNC_URL,{method:'POST',signal:ctl.signal,
     headers:{'Content-Type':'text/plain;charset=utf-8'},
-    body:JSON.stringify(Object.assign({key:SYNC_KEY},body)),cache:'no-store'});
+    body:JSON.stringify(Object.assign({key:SYNC_KEY},body)),cache:'no-store'})}
+  finally{clearTimeout(to)}
   if(!r.ok)throw 'net';
   const j=await r.json();if(!j.ok)throw 'net';return j}
 let syncing=false,dirty=false,tmr=null;
@@ -945,18 +947,19 @@ async function sync(){
     for(const id in j.recs){const x=j.recs[id],m=recs[id];
       if(!m||(x.updated||0)>(m.updated||0)){recs[id]=x;ch=true}}
     if(ch){ls.set('recs',recs);renderAll()}
-    dirty=false;
-    await photos();st('已同步 ✓','ok');
+    dirty=false;st('已同步 ✓','ok');
+    photos().catch(()=>{});
   }catch(e){st('同步唔到（離線？）','err')}
   finally{syncing=false;if(dirty){clearTimeout(tmr);tmr=setTimeout(sync,1500)}}}
-async function photos(){let re=false;
+async function photos(){let re=false;const jobs=[];
   for(const r of Object.values(recs)){if(r.deleted)continue;
-    if(r.photo==='local'&&!r.gh){const d=await phGet(r.id);
+    if(r.photo==='local'&&!r.gh)jobs.push(async()=>{const d=await phGet(r.id);
       if(d){try{await api({action:'photoPut',id:r.id,data:d.split(',')[1]});
-        r.gh=true;r.updated=Date.now();ls.set('recs',recs);dirty=true}catch(e){}}}
-    else if(r.gh&&!(await phGet(r.id))){
+        r.gh=true;r.updated=Date.now();ls.set('recs',recs);dirty=true}catch(e){}}});
+    else if(r.gh)jobs.push(async()=>{if(!(await phGet(r.id))){
       try{const j=await api({action:'photoGet',id:r.id});
-        await phSet(r.id,'data:image/jpeg;base64,'+j.data);re=true}catch(e){}}}
+        await phSet(r.id,'data:image/jpeg;base64,'+j.data);re=true}catch(e){}}})}
+  let i=0;await Promise.all([0,1,2].map(async()=>{while(i<jobs.length)await jobs[i++]()}));
   if(re){renderShop();renderDiary()}}
 $('#ssave').onclick=()=>{dirty=true;sync()};
 
