@@ -363,6 +363,7 @@ details.howto ol{margin:2px 0 14px;padding-left:22px;line-height:1.75;font-size:
 footer{text-align:center;color:var(--muted);font-size:13.5px;line-height:1.8;padding:14px 10px 6px}
 footer img{width:64px;height:64px;object-fit:contain;vertical-align:middle}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+.captag{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:#e3f4fc;color:#2a6f8f;vertical-align:2px}
 </style>
 </head>
 <body>
@@ -530,7 +531,7 @@ footer img{width:64px;height:64px;object-fit:contain;vertical-align:middle}
     <div class="note" id="ssum" style="margin-top:6px"></div>
     <div id="slist"></div>
   </div>
-<div class="box" style="margin-top:18px"><div class="headrow"><h2>截圖分類</h2></div><div class="note" style="margin:6px 0 12px">想買嘅嘢截圖分類喺嗰邊，㩒入去睇。</div><a class="btn" href="https://script.google.com/macros/s/AKfycby-iRBmn1iR9kzdhv3Rd68QW_bag8SfDte9TPhWPaV7KvvL60pCGLffgjILll2_pXJa2g/exec" target="_blank" rel="noopener" style="display:inline-block;text-decoration:none">開截圖分類 ↗</a></div>
+<div class="box" style="margin-top:18px"><div class="headrow"><h2>截圖分類</h2></div><div class="note" style="margin:6px 0 12px">喺截圖分類「釜山」類別入面嘅購物截圖，會自動加入上面嘅購物清單（標住「截圖」），一樣可以剔「✓ 買咗」。</div><div class="note" id="capst" style="margin-bottom:10px"></div><div class="f hidden" id="capform"><label for="capin">貼上連結（Apps Script 執行 setupBusanFeed 之後，喺執行紀錄複製）</label><input id="capin" placeholder="https://script.google.com/macros/s/…/exec?feed=…" autocomplete="off"><button class="btn" id="capsave">連接</button></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn alt hidden" id="capnow">立即更新</button><button class="btn sm alt hidden" id="capedit">改連結</button><a class="btn" href="https://script.google.com/macros/s/AKfycby-iRBmn1iR9kzdhv3Rd68QW_bag8SfDte9TPhWPaV7KvvL60pCGLffgjILll2_pXJa2g/exec" target="_blank" rel="noopener" style="display:inline-block;text-decoration:none">開截圖分類 ↗</a></div></div>
 </section>
 
 <section id="money" class="hidden">
@@ -644,6 +645,7 @@ function tab(t){
   $$('#mainnav button').forEach(x=>x.classList.toggle('on',x.dataset.tab===t));
   ['plan','stamps','food','diary','shop','money','prep'].forEach(id=>$('#'+id).classList.toggle('hidden',id!==t));
   document.body.classList.toggle('compact',t!=='plan');
+  if(t==='shop')capPull(true);
   ls.set('tab',t);try{history.replaceState(null,'','#'+t+(t==='plan'?'-'+curDay:''))}catch(e){}
   window.scrollTo({top:0});}
 
@@ -798,7 +800,58 @@ $('#sadd').onclick=async()=>{const name=$('#sname').value.trim();
   if(f){const d=await shrink(f);if(d){await phSet(r.id,d);r.photo='local'}}
   put(r);['#sname','#sprice','#snote','#sphoto'].forEach(s=>$(s).value='');$('#sqty').value=1};
 const qtyOf=r=>Math.max(1,parseInt(r.qty)||1);
+/* ---------- 截圖分類（cap 圖 app）→ 購物清單 ---------- */
+const CAP_APP='https://script.google.com/macros/s/AKfycby-iRBmn1iR9kzdhv3Rd68QW_bag8SfDte9TPhWPaV7KvvL60pCGLffgjILll2_pXJa2g/exec';
+let syncedOnce=false,capBusy=false,capAt=0,capMsg='';const capMiss=new Set(),capWait=new Set();
+const capUrl=()=>{const r=recs.cfg_capfeed;return r&&!r.deleted&&r.url||''};
+async function capFetch(q){const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),25000);
+  try{const r=await fetch(capUrl()+q,{signal:ctl.signal,cache:'no-store'});
+    const j=await r.json();if(!j.ok)throw (j.error||'出錯');return j}
+  finally{clearTimeout(to)}}
+/* 只認韓圜：₩23,000、23,000韓圜、1.5萬韓元；認唔到就放入備註 */
+function capPrice(t){t=String(t||'').replace(/,/g,'');
+  if(!/₩|韓圜|韓元|원|KRW/i.test(t))return 0;
+  const m=t.match(/(\d+(?:\.\d+)?)\s*(萬)?/);if(!m)return 0;
+  return Math.round(parseFloat(m[1])*(m[2]?10000:1))||0}
+function capRender(){const on=!!capUrl();
+  $('#capform').classList.toggle('hidden',on&&!capEditing);
+  $('#capnow').classList.toggle('hidden',!on);$('#capedit').classList.toggle('hidden',!on||capEditing);
+  $('#capst').textContent=on?(capMsg||'已連接'):'未連接：先喺 Apps Script 執行 setupBusanFeed，再將連結貼落下面。'}
+let capEditing=false;
+async function capPull(force){
+  if(!capUrl()||capBusy||!syncedOnce)return;
+  if(Date.now()-capAt<(force?15000:120000))return;
+  capBusy=true;capMsg='讀緊截圖分類…';capRender();
+  try{const j=await capFetch('');capAt=Date.now();let n=0;
+    for(const x of j.items||[]){const id='cap_'+x.id;if(recs[id])continue;   // 已經有（包括刪咗）就唔再加
+      const pr=capPrice(x.price);
+      recs[id]={id,kind:'shop',src:'cap',capfid:x.fid||'',name:x.name,where:x.where||'截圖分類',
+        price:pr,pcur:'KRW',qty:1,done:false,deleted:false,
+        note:[pr?'':x.price,x.src&&x.src!==x.name?'來自：'+x.src:'',x.note].filter(Boolean).join(' · '),
+        updated:Date.parse(x.updated)||1};n++}
+    if(n){ls.set('recs',recs);push();renderShop()}
+    const t=new Date(),hm=('0'+t.getHours()).slice(-2)+':'+('0'+t.getMinutes()).slice(-2);
+    capMsg='已連接 · 「'+(j.category||'釜山')+'」有 '+(j.items||[]).length+' 樣購物'+(n?'，啱啱加咗 '+n+' 樣':'')+' · '+hm+' 更新';
+  }catch(e){capMsg='讀唔到截圖分類：'+(e&&e.name==='AbortError'?'太耐冇回應':e)}
+  finally{capBusy=false;capRender()}}
+async function capThumb(fid){if(!fid||capMiss.has(fid)||capWait.has(fid)||!capUrl())return;
+  capWait.add(fid);
+  try{const j=await capFetch('&thumb='+encodeURIComponent(fid));await phSet('capf_'+fid,j.data);
+    $$('#slist [data-ph]').forEach(el=>{const r=recs[el.dataset.ph];
+      if(r&&r.capfid===fid){el.style.backgroundImage='url('+j.data+')';el.textContent=''}})}
+  catch(e){capMiss.add(fid)}finally{capWait.delete(fid)}}
+$('#capsave').onclick=()=>{let v=$('#capin').value.trim();
+  if(/^[A-Za-z0-9]{20,}$/.test(v))v=CAP_APP+'?feed='+v;
+  const m=v.match(/^https:\/\/script\.google(?:usercontent)?\.com\/[^\s?#]+\?(?:[^\s#]*&)?feed=([A-Za-z0-9]+)/);
+  if(!m){$('#capst').textContent='連結唔啱：要係 https://script.google.com/…/exec?feed=… 嗰條';return}
+  const url=v.split('?')[0]+'?feed='+m[1];
+  capEditing=false;capAt=0;capMsg='';put({id:'cfg_capfeed',kind:'cfg',url,deleted:false});$('#capin').value='';
+  capRender();capPull(true)};
+$('#capnow').onclick=()=>{capAt=0;capPull(true)};
+$('#capedit').onclick=()=>{capEditing=true;capRender();$('#capin').focus()};
+
 function renderShop(){
+  try{capRender()}catch(e){}
   const L=Object.values(recs).filter(r=>r.kind==='shop'&&!r.deleted)
     .sort((a,b)=>(a.done-b.done)||(b.updated-a.updated));
   const left=L.filter(r=>!r.done);
@@ -806,8 +859,8 @@ function renderShop(){
   $('#ssum').textContent=L.length?('未買 '+left.length+' 樣 · 預計 '+sum):'';
   if(!L.length){$('#slist').innerHTML=emptyHTML('quokka-bobo-sticker.png','購物清單仲係空嘅，喺上面加第一樣啦');return}
   $('#slist').innerHTML=L.map(r=>'<div class="card'+(r.done?' done':'')+'" data-id="'+r.id+'">'+
-    '<div class="ph" data-ph="'+r.id+'">'+(r.photo||r.gh?'':stkImg('quokka-bobo-sticker.png',''))+'</div><div style="flex:1;min-width:0">'+
-    '<div class="nm">'+esc(r.name)+'</div>'+
+    '<div class="ph" data-ph="'+r.id+'">'+(r.photo||r.gh||r.capfid?'':stkImg('quokka-bobo-sticker.png',''))+'</div><div style="flex:1;min-width:0">'+
+    '<div class="nm">'+(r.src==='cap'?'<small class="captag">截圖</small> ':'')+esc(r.name)+'</div>'+
     '<div class="note">'+esc(r.where)+(r.note?' · '+esc(r.note):'')+'</div>'+
     (r.price?'<div class="pr">'+shown(r.price*qtyOf(r),r.pcur||'KRW')+
       (qtyOf(r)>1?'<small class="orig">每件 '+num(r.price,r.pcur||'KRW')+' × '+qtyOf(r)+'</small>':'')+'</div>':'')+
@@ -819,7 +872,9 @@ function renderShop(){
     '</div></div></div>').join('');
   $$('#slist [data-ph]').forEach(async el=>{const r=recs[el.dataset.ph];
     if(r&&(r.photo||r.gh)){const d=await phGet(r.id);
-      if(d){el.style.backgroundImage='url('+d+')';el.textContent=''}}});
+      if(d){el.style.backgroundImage='url('+d+')';el.textContent=''}}
+    else if(r&&r.capfid){const d=await phGet('capf_'+r.capfid);
+      if(d){el.style.backgroundImage='url('+d+')';el.textContent=''}else capThumb(r.capfid)}});
   $$('#slist .card').forEach(c=>c.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{
     const r=recs[c.dataset.id],a=b.dataset.a;
     if(a==='done'){r.done=!r.done;put(r)}
@@ -949,8 +1004,8 @@ async function sync(){
     for(const id in j.recs){const x=j.recs[id],m=recs[id];
       if(!m||(x.updated||0)>(m.updated||0)){recs[id]=x;ch=true}}
     if(ch){ls.set('recs',recs);renderAll()}
-    dirty=false;st('已同步 ✓','ok');
-    photos().catch(()=>{});
+    dirty=false;st('已同步 ✓','ok');syncedOnce=true;
+    photos().catch(()=>{});capPull(false);
   }catch(e){st('同步唔到（離線？）','err')}
   finally{syncing=false;if(dirty){clearTimeout(tmr);tmr=setTimeout(sync,1500)}}}
 let photoBusy=false;const photoMiss=new Set();
