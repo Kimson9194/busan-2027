@@ -922,7 +922,8 @@ function renderFood(){
   $$('#flist [data-a="del"]').forEach(b=>b.onclick=e=>{e.preventDefault();
     const r=recs[b.closest('.fd').dataset.key];
     armDelete(b,'確定刪？',()=>{r.deleted=true;put(r)})})}
-function renderAll(){drawCur();drawIn();conv();renderShop();renderMoney();renderFood();renderPrep();renderStamps();renderDiary();renderDash();applyVisits()}
+function renderAll(){[drawCur,drawIn,conv,renderShop,renderMoney,renderFood,renderPrep,renderStamps,renderDiary,renderDash,applyVisits]
+  .forEach(f=>{try{f()}catch(e){console.error('render',f.name,e)}})}
 
 /* ---------- sync (Google backend, no token / no password) ---------- */
 const SYNC_URL='https://script.google.com/macros/s/AKfycbxFlZvJnZVJ-Z3plVohFH8V45n7P13o1-iyQiG856zVqsnl7UiLYyZUiw712y5QbPx1/exec';
@@ -930,12 +931,12 @@ const SYNC_KEY='olPU314gt8YdamL1ldXNAYCOT72KpqvZ';
 function st(t,c){const e=$('#syncst');e.textContent=t;e.className='sync '+c}
 async function api(body){
   const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),25000);
-  let r;try{r=await fetch(SYNC_URL,{method:'POST',signal:ctl.signal,
-    headers:{'Content-Type':'text/plain;charset=utf-8'},
-    body:JSON.stringify(Object.assign({key:SYNC_KEY},body)),cache:'no-store'})}
-  finally{clearTimeout(to)}
-  if(!r.ok)throw 'net';
-  const j=await r.json();if(!j.ok)throw 'net';return j}
+  try{const r=await fetch(SYNC_URL,{method:'POST',signal:ctl.signal,
+      headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify(Object.assign({key:SYNC_KEY},body)),cache:'no-store'});
+    if(!r.ok)throw 'net';
+    const j=await r.json();if(!j.ok)throw (j.error||'net');return j}
+  finally{clearTimeout(to)}}
 let syncing=false,dirty=false,tmr=null;
 function push(){dirty=true;clearTimeout(tmr);tmr=setTimeout(sync,1500)}
 async function sync(){
@@ -951,16 +952,18 @@ async function sync(){
     photos().catch(()=>{});
   }catch(e){st('同步唔到（離線？）','err')}
   finally{syncing=false;if(dirty){clearTimeout(tmr);tmr=setTimeout(sync,1500)}}}
-async function photos(){let re=false;const jobs=[];
+let photoBusy=false;const photoMiss=new Set();
+async function photos(){if(photoBusy)return;photoBusy=true;try{let re=false,up=false;const jobs=[];
   for(const r of Object.values(recs)){if(r.deleted)continue;
     if(r.photo==='local'&&!r.gh)jobs.push(async()=>{const d=await phGet(r.id);
       if(d){try{await api({action:'photoPut',id:r.id,data:d.split(',')[1]});
-        r.gh=true;r.updated=Date.now();ls.set('recs',recs);dirty=true}catch(e){}}});
-    else if(r.gh)jobs.push(async()=>{if(!(await phGet(r.id))){
+        r.gh=true;r.updated=Date.now();ls.set('recs',recs);up=true}catch(e){}}});
+    else if(r.gh&&!photoMiss.has(r.id))jobs.push(async()=>{if(!(await phGet(r.id))){
       try{const j=await api({action:'photoGet',id:r.id});
-        await phSet(r.id,'data:image/jpeg;base64,'+j.data);re=true}catch(e){}}})}
+        await phSet(r.id,'data:image/jpeg;base64,'+j.data);re=true}catch(e){if(e==='not_found')photoMiss.add(r.id)}}})}
   let i=0;await Promise.all([0,1,2].map(async()=>{while(i<jobs.length)await jobs[i++]()}));
-  if(re){renderShop();renderDiary()}}
+  if(up)push();
+  if(re){try{renderShop();renderDiary()}catch(e){}}}finally{photoBusy=false}}
 $('#ssave').onclick=()=>{dirty=true;sync()};
 
 
@@ -1061,10 +1064,7 @@ $('#dadd').onclick=async()=>{
   btn.disabled=false;btn.textContent='＋ 加入日記';
   if(last){ls.set('recs',recs);$('#dphoto').value='';$('#dcap').value='';$('#dplace').value='';put(last)}}
 function diaryNote(){
-  const cfg=S.repo&&S.tok;
-  $('#diarynote').textContent=cfg
-    ?'相會壓縮後同步去你嘅私人 GitHub repo，兩部手機都睇到。未同步嘅相會標「等同步」。'
-    :'未設定 GitHub 同步：相只存喺呢部手機。去「準備」頁設定私人 repo 同 token，先可以兩部手機一齊睇。'}
+  $('#diarynote').textContent='相會壓縮後自動同步，兩部手機都睇到。未同步嘅相會標「等同步」。'}
 function renderDiary(){
   diaryNote();
   const L=Object.values(recs).filter(r=>r.kind==='diary'&&!r.deleted)
@@ -1077,7 +1077,7 @@ function renderDiary(){
   L.forEach(r=>{
     if(r.day!==curD){curD=r.day;
       h+='<div class="daygrp">D'+(curD+1)+' '+D.days[curD].d+'（'+D.days[curD].w+'）· '+esc(D.days[curD].title)+'</div><div class="dgrid">'}
-    const cfg=S.repo&&S.tok;
+    const cfg=true;
     h+='<figure class="polaroid" data-id="'+r.id+'" style="margin:0">'+
       '<img class="ph" data-dimg="'+r.id+'" alt="'+esc(r.cap||'釜山相片')+'">'+
       (r.cap?'<figcaption class="cap">'+esc(r.cap)+'</figcaption>':'')+
@@ -1151,8 +1151,9 @@ const startDay=hs[1]!=null&&hs[1]!==''?Math.min(5,Math.max(0,+hs[1]||0))
 drawMode();
 show(startDay);
 tab(hs[0]==='flight'?'prep':(hs[0]&&$('#'+hs[0])?hs[0]:ls.get('tab','plan')));
-renderAll();getRates();sync();
+sync();renderAll();getRates();
 setInterval(()=>{if(!document.hidden)sync()},30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
 </script>
 </body>
 </html>
